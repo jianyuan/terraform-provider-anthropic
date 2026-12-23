@@ -39,3 +39,16 @@ sweep: ## Run sweepers
 sweeper: ## Run sweepers with failures allowed
 	@echo "WARNING: This will destroy infrastructure. Use only in development accounts."
 	$(GO_VER) test ./... -v -tags=sweep -sweep=$(SWEEP) -sweep-allow-failures -timeout $(SWEEP_TIMEOUT)
+
+##@ CI
+
+.PHONY: auth-token
+auth-token: ## Refresh the expiring auth token used by CI acceptance tests
+	@# Not a plain pipe to gh: a failed check would store an empty secret.
+	@token=$$(ant auth print-credentials --profile admin | jq -er ' \
+	  if .organization_name != "Terraform Provider" then \
+	    error("profile admin is for the wrong organization: \(.organization_name)") \
+	  elif (.scope // "" | split(" ") | index("org:admin")) == null then \
+	    error("profile admin has no org:admin scope; run: ant auth login --profile admin --scope org:admin") \
+	  else .access_token end') && \
+	printf '%s' "$$token" | gh secret set ANTHROPIC_AUTH_TOKEN --env test
